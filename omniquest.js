@@ -871,7 +871,8 @@
     lesson.innerHTML = `<div class="oq-lesson"><span class="oq-label">${subj.name.toUpperCase()} · ${esc(d.board || "")} ${word.toUpperCase()} ${g}</span><h1>${esc(t.name)}</h1>
       <div class="oq-loading"><span class="oq-dots"><span></span><span></span><span></span></span>Verity is writing your lesson…</div></div>`;
     const fullTopic = t.inChapter ? `${t.name} (from the chapter "${t.inChapter}")` : t.name;
-    const key = `${fullTopic.toLowerCase()}|${g}|${d.board || ""}|${d.lang || "English"}`;
+    // "v2|": lessons written before the "keep it at your class's level" rule are written again
+    const key = `v2|${fullTopic.toLowerCase()}|${g}|${d.board || ""}|${d.lang || "English"}`;
     let data = refresh ? null : cacheGet(key);
     if (!data) {
       try {
