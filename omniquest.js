@@ -1094,10 +1094,12 @@
     activate("oq-exam");
     examPage.style.setProperty("--c", s.color);
     const isPaper = examKind === "paper";
-    examPage.innerHTML = `<div class="oq-page"><span class="oq-label">${esc(d.board || "")} · ${word.toUpperCase()} ${g}</span><h1>Exam Maker</h1><p>Pick the chapters. Take a timed practice test that is marked for you, or make a question paper in your board's style to print, with marks and an answer key.</p>
+    examPage.innerHTML = `<div class="oq-page"><span class="oq-label">${esc(d.board || "")} · ${word.toUpperCase()} ${g}</span><h1>Exam Maker</h1><p>Type a topic or pick chapters. Take a timed practice test that is marked for you, or make a question paper in your board's style to print, with marks and an answer key.</p>
       <div class="oq-field"><span class="oq-label">MAKE</span><div class="oq-row"><button type="button" class="oq-chip ${isPaper ? "" : "on"}" data-kind="test">Practice test</button><button type="button" class="oq-chip ${isPaper ? "on" : ""}" data-kind="paper">Question paper</button></div></div>
       <div class="oq-field"><span class="oq-label">SUBJECT</span><div class="oq-row">${Object.entries(SUBJECTS).map(([k, x]) => `<button type="button" class="oq-chip ${k === sk ? "on" : ""}" style="--c:${x.color}" data-es="${k}">${x.name}</button>`).join("")}</div></div>
-      <div class="oq-field"><div class="oq-row" style="justify-content:space-between"><span class="oq-label">CHAPTERS</span><button type="button" class="oq-chip" id="ex-all">Select all</button></div><div id="ex-ch">${loadingHTML("Loading chapters…")}</div></div>
+      <div class="oq-field"><span class="oq-label">YOUR OWN TOPIC</span><input class="oq-filter" id="ex-own" style="max-width:560px;width:100%" maxlength="200" placeholder="Type any topic, e.g. fractions and decimals, or Newton's laws"><small class="oq-hint" style="display:block;margin-top:6px">Separate more than one topic with commas.</small></div>
+      <div class="oq-field"><button type="button" class="oq-chip" id="ex-pick" aria-expanded="false">Or pick from your chapters ▾</button></div>
+      <div class="oq-field" id="ex-chwrap" hidden><div class="oq-row" style="justify-content:space-between"><span class="oq-label">CHAPTERS</span><button type="button" class="oq-chip" id="ex-all">Select all</button></div><div id="ex-ch">${loadingHTML("Loading chapters…")}</div></div>
       <div ${isPaper ? "hidden" : ""}>
       <div class="oq-field"><span class="oq-label">QUESTIONS</span><div class="oq-row" id="ex-n">${[10, 15, 20].map(n => `<button type="button" class="oq-chip ${n === 10 ? "on" : ""}" data-n="${n}">${n}</button>`).join("")}<label class="oq-numin"><input id="ex-nc" type="number" min="5" max="40" step="1" inputmode="numeric" placeholder="Other"><span>questions</span></label><small class="oq-hint">5 to 40</small></div></div>
       <div class="oq-field"><span class="oq-label">TIME</span><div class="oq-row" id="ex-t">${[[15, "15 min"], [30, "30 min"], [0, "No timer"]].map(([t, l], i) => `<button type="button" class="oq-chip ${i === 0 ? "on" : ""}" data-t="${t}">${l}</button>`).join("")}<label class="oq-numin"><input id="ex-tc" type="number" min="5" max="180" step="1" inputmode="numeric" placeholder="Other"><span>minutes</span></label><small class="oq-hint">5 to 180</small></div></div>
@@ -1116,25 +1118,39 @@
       box.addEventListener("input", () => { const typed = box.value !== ""; box.parentElement.classList.toggle("on", typed); if (typed) chips.forEach(x => x.classList.remove("on")); else chips[0].classList.add("on"); });
       box.addEventListener("blur", () => { if (box.value === "") return; const v = Math.round(Number(box.value)), lo = Number(box.min), hi = Number(box.max); box.value = Math.min(hi, Math.max(lo, isNaN(v) ? lo : v)); });
     });
-    let syl;
-    try { syl = await getSyllabus(sk); } catch (err) { if ($("ex-ch")) $("ex-ch").innerHTML = `<p class="oq-note">${esc(err.message)}</p>`; return; }
-    if (current.page !== `${s.name} exam`) return;
-    $("ex-ch").innerHTML = `<div class="oq-checks">${syl.chapters.map((c, i) => `<label><input type="checkbox" value="${i}">${esc(c.name)}</label>`).join("")}</div>`;
-    const boxes = [...examPage.querySelectorAll("#ex-ch input")];
-    const sync = () => { $("ex-go").disabled = !boxes.some(b => b.checked); };
-    boxes.forEach(b => b.addEventListener("change", sync));
-    $("ex-all").addEventListener("click", () => { const all = boxes.every(b => b.checked); boxes.forEach(b => { b.checked = !all; }); sync(); });
-    $("ex-go").addEventListener("click", () => {
-      const chapters = boxes.filter(b => b.checked).map(b => syl.chapters[b.value].name);
+    // typed topics: "fractions, decimals" -> ["fractions", "decimals"]
+    const ownTopics = () => ($("ex-own")?.value || "").split(/[,;\n]+/).map(t => t.trim().slice(0, 90)).filter(t => t.length > 1).slice(0, 8);
+    let boxes = [];
+    const sync = () => { if ($("ex-go")) $("ex-go").disabled = !boxes.some(b => b.checked) && !ownTopics().length; };
+    $("ex-own").addEventListener("input", sync);
+    $("ex-own").addEventListener("keydown", e => { if (e.key === "Enter" && !$("ex-go").disabled) $("ex-go").click(); });
+    // the start button works with a typed topic even before (or without) the chapter list
+    let syl = { chapters: [] };
+    const start = () => {
+      const chapters = [...ownTopics(), ...boxes.filter(b => b.checked).map(b => syl.chapters[b.value].name)].slice(0, 30);
+      if (!chapters.length) return;
       const pickNum = (id, inp, attr) => { const box = $(inp); if (box.value !== "") { const v = Math.round(Number(box.value)); return Math.min(Number(box.max), Math.max(Number(box.min), isNaN(v) ? Number(box.min) : v)); } const on = $(id).querySelector(".oq-chip.on"); return on ? Number(on.dataset[attr]) : ({ n: 10, m: 40 }[attr] || 15); };
       if (examKind === "paper") {
         const school = $("pp-school").value.trim();
         write({ paperSchool: school });
         return runPaper(sk, chapters, pickNum("pp-m", "pp-mc", "m"), pickNum("pp-t", "pp-tc", "t"), school);
       }
-      const count = pickNum("ex-n", "ex-nc", "n"), mins = pickNum("ex-t", "ex-tc", "t");
-      runExam(sk, chapters, count, mins);
+      runExam(sk, chapters, pickNum("ex-n", "ex-nc", "n"), pickNum("ex-t", "ex-tc", "t"));
+    };
+    $("ex-go").addEventListener("click", start);
+    $("ex-pick").addEventListener("click", () => {
+      const w = $("ex-chwrap"), open = w.hidden;
+      w.hidden = !open; $("ex-pick").setAttribute("aria-expanded", String(open));
+      $("ex-pick").textContent = open ? "Hide chapters ▴" : `Or pick from your chapters${syl.chapters.length ? ` (${syl.chapters.length})` : ""} ▾`;
     });
+    try { syl = await getSyllabus(sk); } catch (err) { if ($("ex-ch")) $("ex-ch").innerHTML = `<p class="oq-note">${esc(err.message)}</p>`; return; }
+    if (current.page !== `${s.name} exam`) return;
+    $("ex-ch").innerHTML = `<div class="oq-checks">${syl.chapters.map((c, i) => `<label><input type="checkbox" value="${i}">${esc(c.name)}</label>`).join("")}</div>`;
+    boxes = [...examPage.querySelectorAll("#ex-ch input")];
+    if ($("ex-chwrap").hidden) $("ex-pick").textContent = `Or pick from your chapters (${syl.chapters.length}) ▾`;
+    boxes.forEach(b => b.addEventListener("change", sync));
+    $("ex-all").addEventListener("click", () => { const all = boxes.every(b => b.checked); boxes.forEach(b => { b.checked = !all; }); sync(); });
+
   }
   // --- question paper: preview on screen, print with or without the answer key ---
   const timeWords = m => m % 60 === 0 ? `${m / 60} hour${m > 60 ? "s" : ""}` : m > 60 ? `${Math.floor(m / 60)} hour${m >= 120 ? "s" : ""} ${m % 60} minutes` : `${m} minutes`;
