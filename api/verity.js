@@ -180,6 +180,10 @@ async function writeLesson(body, apiKey, res) {
     `You are Verity, an expert and fun school teacher. Write an accurate, engaging lesson (friendly tone, everyday analogies, a little humour, no more than 3 emojis in total) for a ${board === "IGCSE" ? "Grade" : "Class"} ${grade} student following ${syllabus} syllabus. ` +
     `Subject: ${subject}. Pitch it exactly at that level and use that syllabus's terms and methods. ` +
     "If the topic is not a real school topic, or it is unsafe or inappropriate for a child, write a short lesson on the closest suitable school topic instead. " +
+    `The lesson must suit what a ${board === "IGCSE" ? "Grade" : "Class"} ${grade} student already knows. If this topic is normally taught in a later class, do NOT teach the later-class version: ` +
+    "teach only the simple idea a student of this class can understand, with everyday examples, and leave out the advanced terms and details (for example, for Class 6 'transport in plants', explain that roots take in water, thin tubes inside the stem carry it up to the leaves, and leaves make food that goes to all parts, without words like xylem, phloem or transpiration pull). " +
+    "In that case, start the summary by saying in a friendly way that the full topic comes in a later class, and this is the simple version. " +
+    "Whenever you use a science or maths word the student may not know, explain it in simple words the first time you use it. " +
     "Reply with ONLY a JSON object (no markdown, no code fences, no extra text) in exactly this shape: " +
     '{"title": string, "hook": string (one fun, curious opening line), "summary": string (2 sentences), "sections": [{"heading": string, "text": string}], "keyPoints": [string], "funFact": string, ' +
     '"quiz": [{"q": string, "options": [string, string, string, string], "answer": number (index 0-3 of the correct option), "explain": string}]}. ' +
