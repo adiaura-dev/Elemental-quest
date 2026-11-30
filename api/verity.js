@@ -59,6 +59,7 @@ module.exports = async (req, res) => {
   if (body.mode === "cards") return writeCards(body, apiKey, res);
   // ---- Formula sheet for a subject, and concept maps for a chapter ----
   if (body.mode === "formulas") return writeFormulas(body, apiKey, res);
+  if (body.mode === "paper") return writePaper(body, apiKey, res);
   if (body.mode === "conceptmap") return writeConceptMap(body, apiKey, res);
 
   const message = typeof body.message === "string" ? body.message.trim().slice(0, 2000) : "";
@@ -362,6 +363,43 @@ async function writeExam(body, apiKey, res) {
       .map(q => ({ q: clip(q.q, 400), options: q.options.map(o => clip(String(o), 200)), answer: q.answer, explain: clip(q.explain, 400), chapter: chapters.includes(q.chapter) ? q.chapter : chapters[0] }));
     if (qs.length < Math.min(5, count)) return res.status(502).json({ error: "Verity couldn't build the test. Please try again." });
     return res.status(200).json({ exam: { questions: qs } });
+  } catch (e) {
+    return res.status(e.status || 500).json({ error: e.status ? e.message : "Verity's server had a problem. Please try again." });
+  }
+}
+
+/* ---------------- EXAM MAKER: a printable question paper with marks and an answer key ---------------- */
+async function writePaper(body, apiKey, res) {
+  const subject = ["Maths", "Physics", "Chemistry", "Biology"].includes(body.subject) ? body.subject : null;
+  if (!subject) return res.status(400).json({ error: "Unknown subject." });
+  const chapters = (Array.isArray(body.chapters) ? body.chapters : []).filter(c => typeof c === "string").slice(0, 30).map(c => c.slice(0, 90));
+  if (!chapters.length) return res.status(400).json({ error: "Pick at least one chapter." });
+  const marks = Number.isInteger(body.marks) ? Math.min(100, Math.max(10, body.marks)) : 40;
+  const { board, grade, word } = levelOf(body);
+  const system =
+    `You are an experienced ${board} examiner and teacher. Write a ${marks}-mark question paper for ${word} ${grade} ${subject}, exactly like a real ${board} school exam paper for that class. ` +
+    `Cover these chapters fairly: ${chapters.join("; ")}. Only ask about what is taught in ${word} ${grade}. ` +
+    "Use three sections: Section A (about a quarter of the marks): multiple-choice and very short questions of 1 mark each. " +
+    "Section B (about 40% of the marks): short-answer questions of 2 or 3 marks. " +
+    "Section C (the rest): long-answer questions of 4 or 5 marks, which may have parts written as (a), (b), (c) on separate lines. " +
+    "Mix easy, medium and hard questions, with application, reasoning and (where the subject has them) numerical questions and diagram-based questions described in words. " +
+    `The marks of all questions must add up to exactly ${marks}. Double-check every answer and calculation. ` +
+    "For each question give a short marking-scheme answer: the correct option for multiple choice, or the key points and final answer a teacher would look for. " +
+    `Write all text in ${langOf(body)} (keep scientific symbols and formulas as they are, as plain text with Unicode symbols, never LaTeX). ` +
+    'Reply with ONLY a JSON object: {"sections": [{"name": string, "instructions": string, "questions": [{"q": string, "marks": number, "options": [string, string, string, string] (only for multiple choice, otherwise leave it out), "answer": string}]}]}.';
+  try {
+    const out = await askGroq(apiKey, [{ role: "system", content: system }, { role: "user", content: `${subject} question paper, ${marks} marks` }], Math.min(16000, 3000 + marks * 140));
+    const sections = (out && Array.isArray(out.sections) ? out.sections : []).slice(0, 4).map(sec => ({
+      name: clip(String((sec && sec.name) || "Section"), 60),
+      instructions: clip(String((sec && sec.instructions) || ""), 300),
+      questions: (sec && Array.isArray(sec.questions) ? sec.questions : [])
+        .filter(q => q && typeof q.q === "string" && q.q.trim() && Number(q.marks) > 0)
+        .slice(0, 40)
+        .map(q => ({ q: clip(q.q, 1200), marks: Math.min(20, Math.round(Number(q.marks))), options: Array.isArray(q.options) && q.options.length === 4 ? q.options.map(o => clip(String(o), 200)) : null, answer: clip(String(q.answer || ""), 900) }))
+    })).filter(sec => sec.questions.length);
+    const total = sections.reduce((t, sec) => t + sec.questions.reduce((a, q) => a + q.marks, 0), 0);
+    if (!sections.length || total < marks * 0.6) return res.status(502).json({ error: "Verity couldn't build the paper. Please try again." });
+    return res.status(200).json({ paper: { sections, total } });
   } catch (e) {
     return res.status(e.status || 500).json({ error: e.status ? e.message : "Verity's server had a problem. Please try again." });
   }
