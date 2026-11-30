@@ -178,6 +178,21 @@
     .oq-crumb .sep { opacity: .5; }
     .oq-crumb .cur { color: #fff; }
     .oq-crumb .lessonbtn { margin-left: auto; }
+    .oq-crumb .lessonbtn ~ .oq-classbtn { margin-left: 0; }
+    .oq-classbtn { display: inline-flex; align-items: center; gap: 7px; }
+    body[data-oqsec="oq-exam"] .oq-classbtn, body[data-oqsec="oq-hw"] .oq-classbtn, body[data-oqsec="oq-mistakes"] .oq-classbtn, body[data-oqsec="oq-progress"] .oq-classbtn, body[data-oqsec="oq-cards"] .oq-classbtn, body[data-oqsec="oq-formulas"] .oq-classbtn, body[data-oqsec="oq-map"] .oq-classbtn, body[data-oqsec="oq-subject"] .oq-classbtn { display: none; }
+    #oq-xp { cursor: pointer; font: inherit; color: inherit; }
+    #oq-xp:hover { border-color: #55cfff; }
+    body.oq-class .oq-top, body.oq-class .oq-crumb, body.oq-class nav, body.oq-class #chatbot-toggle, body.oq-class #chatbot-window, body.oq-class .oq-trsmall { display: none !important; }
+    body.oq-class .oq-frame { height: 100vh; min-height: 0; border-radius: 0; }
+    body.oq-class .oq-stage { height: calc(100vh - 32px); }
+    body.oq-class #oq-lesson { zoom: 1.3; }
+    body.oq-class .page-section.active:not(:has(.oq-frame)) { padding-top: 22px; }
+    body.oq-class .page-section.active:not(:has(.oq-frame)) { zoom: 1.2; }
+    body.oq-class .page-section.active:has(.oq-frame) { margin: 0 calc(50% - 50vw); }
+    .oq-classexit { position: fixed; right: 18px; bottom: 18px; z-index: 2147483001; display: inline-flex; align-items: center; gap: 10px; padding: 10px 16px; border: 1px solid #334155; border-radius: 999px; background: rgba(17, 26, 43, .92); color: #e8ecf8; font: 700 14px "Inter", system-ui, sans-serif; cursor: pointer; opacity: .55; transition: opacity .2s; }
+    .oq-classexit:hover { opacity: 1; }
+    .oq-classexit kbd { font: 700 11px "Inter", system-ui, sans-serif; padding: 2px 6px; border-radius: 6px; background: #22324a; }
 
     .oq-frame { width: 100%; height: calc(100vh - 150px); min-height: 560px; border: 0; display: block; border-radius: 16px; background: transparent; }
 
@@ -405,7 +420,7 @@
     </div>
     <div class="oq-right">
       <span class="oq-offline" id="oq-offline">Offline</span>
-      <div class="oq-pill" id="oq-xp" title="Your level and XP"></div>
+      <button type="button" class="oq-pill" id="oq-xp" title="My progress: your level, XP and strong and weak topics"></button>
       <button type="button" class="oq-pill" id="oq-prof" title="Change board or class"></button>
     </div>`;
   const crumb = document.createElement("div");
@@ -450,13 +465,42 @@
     if (id !== "oq-home" && typeof placeSearch === "function") placeSearch(false);
     if (id !== "oq-lab") { const lf = document.getElementById("oq-labframe"); if (lf) lf.remove(); }
     document.querySelectorAll(".page-section").forEach(s => s.classList.toggle("active", s.id === id));
+    document.body.dataset.oqsec = id;
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
+  /* --- Classroom mode: the lab or lesson fills the screen with big text, for a smartboard or projector --- */
+  function classDocs() {
+    return [...document.querySelectorAll(".page-section.active iframe")].map(f => { try { return f.contentDocument; } catch (_) { return null; } }).filter(Boolean);
+  }
+  function enterClassroom() {
+    document.body.classList.add("oq-class");
+    classDocs().forEach(doc => { doc.documentElement.style.zoom = "1.2"; });
+    if (!$("oq-classexit")) {
+      const b = document.createElement("button");
+      b.type = "button"; b.id = "oq-classexit"; b.className = "oq-classexit";
+      b.innerHTML = "Exit classroom mode <kbd>Esc</kbd>";
+      b.addEventListener("click", exitClassroom);
+      document.body.appendChild(b);
+    }
+    const el = document.documentElement;
+    if (el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+    window.scrollTo({ top: 0 });
+  }
+  function exitClassroom() {
+    document.body.classList.remove("oq-class");
+    classDocs().forEach(doc => { doc.documentElement.style.zoom = ""; });
+    $("oq-classexit")?.remove();
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  }
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement && document.body.classList.contains("oq-class")) exitClassroom(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("oq-class")) exitClassroom(); });
   function setCrumb(topic) {
     if (!topic) { crumb.classList.remove("show"); return; }
     const subj = SUBJECTS[topic.s] || { name: "Topic" };
     crumb.innerHTML = `<button type="button" id="oq-back">← Dashboard</button>${topic.s && SUBJECTS[topic.s] && topic.name !== subj.name ? `<a href="#" id="oq-crumb-subj" style="color:#8aa0b8">${esc(subj.name)}</a><span class="sep">/</span>` : ""}<span class="cur">${esc(topic.name)}</span>
       ${topic.open && !topic.open.lab ? `<button type="button" class="lessonbtn" id="oq-readlesson">Read the lesson</button>` : (topic.lab ? `<button type="button" class="lessonbtn" id="oq-openlab">Open the interactive lab</button>` : "")}`;
+    crumb.insertAdjacentHTML("beforeend", `<button type="button" class="lessonbtn oq-classbtn" id="oq-classbtn" title="Full screen with big text, for the class smartboard"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Classroom mode</button>`);
+    $("oq-classbtn").addEventListener("click", enterClassroom);
     crumb.classList.add("show");
     $("oq-back").addEventListener("click", goHome);
     if ($("oq-crumb-subj")) $("oq-crumb-subj").addEventListener("click", e => { e.preventDefault(); openSubject(topic.s); });
@@ -1846,10 +1890,7 @@
   const TOOLS = [
     ["hw", "Check my homework", "Find the step that went wrong", () => openHomework()],
     ["exam", "Exam Maker", "Practice tests and printable question papers", () => openExam()],
-    ["cards", "Flashcards", "Revise with smart cards", () => openCards()],
     ["mis", "Mistake notebook", "Practise what you got wrong", () => openMistakes()],
-    ["prog", "My progress", "Your strong and weak topics", () => openProgress()],
-    ["form", "Formula sheet", "Every formula for your class", () => openFormulas()],
     ["map", "Concept maps", "See how a chapter fits together", () => openMap()]
   ];
   const toolsWrap = document.createElement("div");
@@ -1857,6 +1898,7 @@
   toolsWrap.innerHTML = `<button type="button" class="oq-pill oq-toolsbtn" id="oq-tools" aria-haspopup="true" aria-expanded="false">${svgIcon("cards").replace('width="18" height="18"', 'width="15" height="15"')}<span>Study tools</span><i class="oq-dot" id="oq-tools-dot" hidden></i></button>
     <div class="oq-menu" id="oq-menu" role="menu" hidden>${TOOLS.map(([k, name, sub]) => `<button type="button" role="menuitem" class="oq-mi" data-tool="${k}"><span class="ic">${svgIcon(k)}</span><span class="tx"><b>${name}</b><small>${sub}</small></span><span class="oq-count" id="oq-mc-${k}" hidden></span></button>`).join("")}</div>`;
   top.querySelector(".oq-right")?.insertBefore(toolsWrap, $("oq-xp"));
+  $("oq-xp").addEventListener("click", () => openProgress());
   const menu = $("oq-menu"), toolsBtn = $("oq-tools");
   const closeMenu = () => { menu.hidden = true; toolsBtn.setAttribute("aria-expanded", "false"); };
   toolsBtn.addEventListener("click", e => { e.stopPropagation(); refreshLinks(); menu.hidden = !menu.hidden; toolsBtn.setAttribute("aria-expanded", String(!menu.hidden)); });
