@@ -621,8 +621,8 @@
     hits = search(text);
     const word = read().board === "IGCSE" ? "Grade" : "Class";
     const meta = t => t.cat ? `${t.cat.open ? "Interactive" : "Lesson"} · ${word} ${t.a}${t.b > t.a ? `–${t.b}` : ""}` : t.chapterNo ? `Chapter ${t.chapterNo}` : `in ${esc(t.inChapter)}`;
-    box.innerHTML = hits.map((t, i) => `<button type="button" class="oq-res ${i === sel ? "on" : ""}" style="--c:${SUBJECTS[t.s].color}" data-i="${i}"><span class="d"></span>${esc(t.name)}<span class="m">${SUBJECTS[t.s].name} · ${meta(t)}</span></button>`).join("") +
-      `<button type="button" class="oq-res ai ${sel === hits.length ? "on" : ""}" data-i="ai">✦ Ask Verity to teach me: "${esc(text)}"</button>`;
+    box.innerHTML = hits.map((t, i) => `<button type="button" class="oq-res ${i === sel ? "on" : ""}" style="--c:${SUBJECTS[t.s].color}" data-i="${i}"><span class="d"></span><span data-nm="1">${esc(t.name)}</span><span class="m" data-nm="1">${SUBJECTS[t.s].name} · ${meta(t)}</span></button>`).join("") +
+      `<button type="button" class="oq-res ai ${sel === hits.length ? "on" : ""}" data-i="ai"><span data-nm="1">✦ Ask Verity to teach me:</span> <span translate="no">"${esc(text)}"</span></button>`;
     box.classList.add("show");
     box.querySelectorAll(".oq-res").forEach(b => b.addEventListener("mousedown", e => { e.preventDefault(); choose(b.dataset.i); }));
   }
@@ -1256,22 +1256,39 @@
     new MutationObserver(list => { if (list.some(m => !(m.target.closest ? m.target.closest("svg, canvas") : m.target.parentElement && m.target.parentElement.closest("svg")))) trSoon(); }).observe(doc.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "class", "hidden", "style"] });
   }
   // runs at most every 150 ms, even while a page keeps changing
-  function trSoon() { if (trTimer) return; trTimer = setTimeout(() => { trTimer = null; trScan(); }, 150); }
+  function trSoon() {
+    const typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
+    if (typing) { clearTimeout(trTimer); trTimer = setTimeout(() => { trTimer = null; trScan(); }, 600); return; }
+    if (trTimer) return;
+    trTimer = setTimeout(() => { trTimer = null; trScan(); }, 150);
+  }
   function trScan() {
     const lang = siteLang(), want = new Set();
     document.documentElement.lang = ({ English: "en", Hindi: "hi", Bengali: "bn", Marathi: "mr", Telugu: "te", Tamil: "ta", Gujarati: "gu", Urdu: "ur", Kannada: "kn", Odia: "or", Malayalam: "ml", Punjabi: "pa", French: "fr", German: "de", Spanish: "es", Arabic: "ar", Chinese: "zh", Japanese: "ja" })[lang] || "en";
     trDocsAll().forEach(d => { trWatch(d); trScanDoc(d, lang, want); });
     if (lang === "English") return;
     const now = Date.now();
-    want.forEach(k => { if (!trWait.has(k) && !(trFail.get(k) > now)) trWait.add(k); });
+    want.forEach(k => { if (!trWait.has(k) && !(trFail.get(k) > now)) { trWait.add(k); trQuiet.delete(k); } });
+    // translate every topic name for the search box in advance (once per language, saved on the device),
+    // so typing in the search box shows translated results straight away
+    if (trWarm !== lang) {
+      trWarm = lang;
+      const dict = trStore[lang] || {}, word = read().board === "IGCSE" ? "Grade" : "Class";
+      const extra = new Set(["✦ Ask Verity to teach me:"]);
+      CATALOG.forEach(t => { extra.add(trKey(t.name)); extra.add(trKey(`${SUBJECTS[t.s].name} · ${t.open ? "Interactive" : "Lesson"} · ${word} ${t.a}${t.b > t.a ? `–${t.b}` : ""}`)); });
+      extra.forEach(k => { if (dict[k] === undefined && !trWait.has(k)) { trWait.add(k); trQuiet.add(k); } });
+    }
     trPump(lang);
   }
   async function trPump(lang) {
     if (trBusy >= 2 || !trWait.size || !navigator.onLine) return;
-    const batch = [...trWait].slice(0, 60);
+    // things on screen go first; words translated in advance (trQuiet) go last and never show the loader
+    const batch = [...trWait].sort((a, b) => trQuiet.has(a) - trQuiet.has(b)).slice(0, 60);
     batch.forEach(k => trWait.delete(k));
+    const loud = batch.filter(k => !trQuiet.has(k)).length;
     trBusy++;
-    trProgress(lang, batch.length);
+    if (loud) trLoud++;
+    trProgress(lang, loud);
     try {
       const r = await fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "translate", lang, texts: batch }) });
       const j = await r.json().catch(() => ({}));
@@ -1285,7 +1302,9 @@
       setTimeout(trSoon, 31000);
     } finally {
       trBusy--;
-      trDoneN += batch.length;
+      if (loud) trLoud--;
+      batch.forEach(k => trQuiet.delete(k));
+      trDoneN += loud;
       if (siteLang() === lang) trScan();
       trProgress(lang, 0);
     }
@@ -1293,14 +1312,16 @@
   // Shows that the language is loading, so nobody thinks it is broken:
   // a big card with a spinner when a whole page is being translated (after choosing a language),
   // and a small "Translating…" bar at the bottom for a few new words.
-  let trAllN = 0, trDoneN = 0, trBigOn = false, trHideT = null, trBigT = null;
+  let trWarm = null;
+  let trAllN = 0, trDoneN = 0, trBigOn = false, trHideT = null, trBigT = null, trShowT = null, trLoud = 0;
+  const trQuiet = new Set();
   const trUI = document.createElement("div");
   trUI.setAttribute("translate", "no");
   trUI.innerHTML = `<div class="oq-trbig" id="oq-trbig" hidden><div class="oq-trcard"><span class="oq-trring"></span><b id="oq-trbig-t"></b><small id="oq-trbig-s"></small><div class="oq-trbar"><i id="oq-trbig-bar"></i></div><button type="button" id="oq-trbig-x">Keep browsing while it loads</button></div></div>
     <div class="oq-trsmall" id="oq-trsmall" hidden><span class="oq-trring sm"></span><span class="tx"><b id="oq-trsmall-t"></b><small id="oq-trsmall-p"></small></span><div class="oq-trbar sm"><i id="oq-trsmall-bar"></i></div></div>`;
   document.body.appendChild(trUI);
   function trProgress(lang, adding) {
-    const nat = LANG_NATIVE[lang] || lang, left = trWait.size;
+    const nat = LANG_NATIVE[lang] || lang, left = [...trWait].filter(k => !trQuiet.has(k)).length;
     if (adding) {
       if (!trBusy || trAllN === 0 || trDoneN >= trAllN) { trAllN = 0; trDoneN = 0; }
       trAllN += adding;
@@ -1308,7 +1329,7 @@
       if (!trBigOn && trAllN + left >= 15 && !$("oq-trbig").dataset.closed && !document.querySelector(".oq-modal")) { trBigOn = true; $("oq-trbig").hidden = false; clearTimeout(trBigT); trBigT = setTimeout(() => { trBigOn = false; $("oq-trbig").hidden = true; }, 25000); }
     }
     const total = Math.max(trAllN, trDoneN) + left, pc = total ? Math.min(100, Math.round(trDoneN / total * 100)) : 100;
-    const busy = trBusy > 0 || left > 0;
+    const busy = trLoud > 0 || left > 0;
     $("oq-trbig-t").textContent = `Changing the language to ${nat}`;
     $("oq-trbig-s").textContent = `Translating the page… ${pc}%`;
     $("oq-trbig-bar").style.width = `${Math.max(6, pc)}%`;
@@ -1316,7 +1337,13 @@
     $("oq-trsmall-p").textContent = `${pc}% done`;
     $("oq-trsmall-bar").style.width = `${Math.max(6, pc)}%`;
     clearTimeout(trHideT);
-    if (busy) { $("oq-trsmall").hidden = trBigOn; return; }
+    if (busy) {
+      // only show the small box if it takes longer than half a second
+      if (trBigOn) $("oq-trsmall").hidden = true;
+      else if ($("oq-trsmall").hidden && !trShowT) trShowT = setTimeout(() => { trShowT = null; if (trLoud > 0 || [...trWait].some(k => !trQuiet.has(k))) $("oq-trsmall").hidden = trBigOn; }, 500);
+      return;
+    }
+    clearTimeout(trShowT); trShowT = null;
     // finished: let the bar reach 100%, then hide everything
     trHideT = setTimeout(() => { trBigOn = false; clearTimeout(trBigT); $("oq-trbig").hidden = true; $("oq-trsmall").hidden = true; trAllN = trDoneN = 0; }, 400);
   }
