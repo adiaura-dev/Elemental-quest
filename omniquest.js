@@ -1039,22 +1039,34 @@
     }
   }
 
-  /* ---------- 10d. Exam mode ---------- */
-  async function openExam(sk) {
+  /* ---------- 10d. Exam Maker: a practice test to take now, or a printable question paper ---------- */
+  let examKind = "test";
+  async function openExam(sk, kind) {
     sk = sk || "maths";
+    if (kind) examKind = kind;
     const s = SUBJECTS[sk], d = read(), g = Number(d.grade) || 7, word = d.board === "IGCSE" ? "Grade" : "Class";
     current = { page: `${s.name} exam` };
-    setCrumb({ name: "Exam mode", s: sk });
+    setCrumb({ name: "Exam Maker", s: sk });
     activate("oq-exam");
     examPage.style.setProperty("--c", s.color);
-    examPage.innerHTML = `<div class="oq-page"><span class="oq-label">${esc(d.board || "")} · ${word.toUpperCase()} ${g}</span><h1>Exam mode</h1><p>Pick the chapters, and Verity writes a test in your board's style, marks it and shows what to revise.</p>
+    const isPaper = examKind === "paper";
+    examPage.innerHTML = `<div class="oq-page"><span class="oq-label">${esc(d.board || "")} · ${word.toUpperCase()} ${g}</span><h1>Exam Maker</h1><p>Pick the chapters. Take a timed practice test that is marked for you, or make a question paper in your board's style to print, with marks and an answer key.</p>
+      <div class="oq-field"><span class="oq-label">MAKE</span><div class="oq-row"><button type="button" class="oq-chip ${isPaper ? "" : "on"}" data-kind="test">Practice test</button><button type="button" class="oq-chip ${isPaper ? "on" : ""}" data-kind="paper">Question paper</button></div></div>
       <div class="oq-field"><span class="oq-label">SUBJECT</span><div class="oq-row">${Object.entries(SUBJECTS).map(([k, x]) => `<button type="button" class="oq-chip ${k === sk ? "on" : ""}" style="--c:${x.color}" data-es="${k}">${x.name}</button>`).join("")}</div></div>
       <div class="oq-field"><div class="oq-row" style="justify-content:space-between"><span class="oq-label">CHAPTERS</span><button type="button" class="oq-chip" id="ex-all">Select all</button></div><div id="ex-ch">${loadingHTML("Loading chapters…")}</div></div>
+      <div ${isPaper ? "hidden" : ""}>
       <div class="oq-field"><span class="oq-label">QUESTIONS</span><div class="oq-row" id="ex-n">${[10, 15, 20].map(n => `<button type="button" class="oq-chip ${n === 10 ? "on" : ""}" data-n="${n}">${n}</button>`).join("")}<label class="oq-numin"><input id="ex-nc" type="number" min="5" max="40" step="1" inputmode="numeric" placeholder="Other"><span>questions</span></label><small class="oq-hint">5 to 40</small></div></div>
       <div class="oq-field"><span class="oq-label">TIME</span><div class="oq-row" id="ex-t">${[[15, "15 min"], [30, "30 min"], [0, "No timer"]].map(([t, l], i) => `<button type="button" class="oq-chip ${i === 0 ? "on" : ""}" data-t="${t}">${l}</button>`).join("")}<label class="oq-numin"><input id="ex-tc" type="number" min="5" max="180" step="1" inputmode="numeric" placeholder="Other"><span>minutes</span></label><small class="oq-hint">5 to 180</small></div></div>
-      <div class="oq-actions"><button type="button" class="oq-btn primary" id="ex-go" disabled>Start test</button></div></div>`;
+      </div>
+      <div ${isPaper ? "" : "hidden"}>
+      <div class="oq-field"><span class="oq-label">TOTAL MARKS</span><div class="oq-row" id="pp-m">${[20, 40, 80].map(n => `<button type="button" class="oq-chip ${n === 40 ? "on" : ""}" data-m="${n}">${n}</button>`).join("")}<label class="oq-numin"><input id="pp-mc" type="number" min="10" max="100" step="1" inputmode="numeric" placeholder="Other"><span>marks</span></label><small class="oq-hint">10 to 100</small></div></div>
+      <div class="oq-field"><span class="oq-label">TIME ALLOWED</span><div class="oq-row" id="pp-t">${[[30, "30 min"], [60, "1 hour"], [120, "2 hours"]].map(([t, l]) => `<button type="button" class="oq-chip ${t === 60 ? "on" : ""}" data-t="${t}">${l}</button>`).join("")}<label class="oq-numin"><input id="pp-tc" type="number" min="10" max="180" step="5" inputmode="numeric" placeholder="Other"><span>minutes</span></label><small class="oq-hint">10 to 180</small></div></div>
+      <div class="oq-field"><span class="oq-label">SCHOOL NAME ON THE PAPER (OPTIONAL)</span><input class="oq-filter" id="pp-school" style="max-width:420px" maxlength="80" placeholder="e.g. Vidyashilp Academy" value="${esc(d.paperSchool || "")}"></div>
+      </div>
+      <div class="oq-actions"><button type="button" class="oq-btn primary" id="ex-go" disabled>${isPaper ? "Make question paper" : "Start test"}</button></div></div>`;
     examPage.querySelectorAll("[data-es]").forEach(b => b.addEventListener("click", () => openExam(b.dataset.es)));
-    [["ex-n", "ex-nc"], ["ex-t", "ex-tc"]].forEach(([id, inp]) => {
+    examPage.querySelectorAll("[data-kind]").forEach(b => b.addEventListener("click", () => openExam(sk, b.dataset.kind)));
+    [["ex-n", "ex-nc"], ["ex-t", "ex-tc"], ["pp-m", "pp-mc"], ["pp-t", "pp-tc"]].forEach(([id, inp]) => {
       const chips = $(id).querySelectorAll(".oq-chip"), box = $(inp);
       chips.forEach(b => b.addEventListener("click", () => { chips.forEach(x => x.classList.toggle("on", x === b)); box.value = ""; box.parentElement.classList.remove("on"); }));
       box.addEventListener("input", () => { const typed = box.value !== ""; box.parentElement.classList.toggle("on", typed); if (typed) chips.forEach(x => x.classList.remove("on")); else chips[0].classList.add("on"); });
@@ -1070,11 +1082,86 @@
     $("ex-all").addEventListener("click", () => { const all = boxes.every(b => b.checked); boxes.forEach(b => { b.checked = !all; }); sync(); });
     $("ex-go").addEventListener("click", () => {
       const chapters = boxes.filter(b => b.checked).map(b => syl.chapters[b.value].name);
-      const pickNum = (id, inp, attr) => { const box = $(inp); if (box.value !== "") { const v = Math.round(Number(box.value)); return Math.min(Number(box.max), Math.max(Number(box.min), isNaN(v) ? Number(box.min) : v)); } const on = $(id).querySelector(".oq-chip.on"); return on ? Number(on.dataset[attr]) : (attr === "n" ? 10 : 15); };
+      const pickNum = (id, inp, attr) => { const box = $(inp); if (box.value !== "") { const v = Math.round(Number(box.value)); return Math.min(Number(box.max), Math.max(Number(box.min), isNaN(v) ? Number(box.min) : v)); } const on = $(id).querySelector(".oq-chip.on"); return on ? Number(on.dataset[attr]) : ({ n: 10, m: 40 }[attr] || 15); };
+      if (examKind === "paper") {
+        const school = $("pp-school").value.trim();
+        write({ paperSchool: school });
+        return runPaper(sk, chapters, pickNum("pp-m", "pp-mc", "m"), pickNum("pp-t", "pp-tc", "t"), school);
+      }
       const count = pickNum("ex-n", "ex-nc", "n"), mins = pickNum("ex-t", "ex-tc", "t");
       runExam(sk, chapters, count, mins);
     });
   }
+  // --- question paper: preview on screen, print with or without the answer key ---
+  const timeWords = m => m % 60 === 0 ? `${m / 60} hour${m > 60 ? "s" : ""}` : m > 60 ? `${Math.floor(m / 60)} hour${m >= 120 ? "s" : ""} ${m % 60} minutes` : `${m} minutes`;
+  const lines = t => esc(t).replace(/\n/g, "<br>");
+  function paperBody(sk, paper, mins, school, withKey) {
+    const s = SUBJECTS[sk], d = read(), word = d.board === "IGCSE" ? "Grade" : "Class";
+    let n = 0;
+    const qs = paper.sections.map(sec => `<section class="pp-sec"><h3>${esc(sec.name)}</h3>${sec.instructions ? `<p class="pp-ins">${esc(sec.instructions)}</p>` : ""}
+      ${sec.questions.map(q => `<div class="pp-q"><span class="pp-n">${++n}.</span><div class="pp-t">${lines(q.q)}${q.options ? `<ol class="pp-o">${q.options.map(o => `<li>${esc(o)}</li>`).join("")}</ol>` : ""}</div><span class="pp-m">[${q.marks}]</span></div>`).join("")}</section>`).join("");
+    n = 0;
+    const key = paper.sections.map(sec => `<h3>${esc(sec.name)}</h3>${sec.questions.map(q => `<div class="pp-q"><span class="pp-n">${++n}.</span><div class="pp-t">${lines(q.answer)}</div><span class="pp-m">[${q.marks}]</span></div>`).join("")}`).join("");
+    return `<div class="pp-head">${school ? `<div class="pp-school">${esc(school)}</div>` : ""}<div class="pp-title">${esc(s.name)} · ${esc(d.board || "")} ${word} ${esc(String(d.grade || ""))}</div>
+      <div class="pp-meta"><span>Time allowed: ${timeWords(mins)}</span><span>Maximum marks: ${paper.total}</span></div>
+      <div class="pp-name">Name: ______________________ &nbsp; Roll no.: ________ &nbsp; Date: ____________</div></div>
+      <p class="pp-ins"><b>General instructions:</b> Read every question carefully. All questions are compulsory. The marks for each question are shown in brackets [ ]. Write neatly and show your working.</p>
+      ${qs}
+      ${withKey ? `<div class="pp-key"><div class="pp-title">Answer key and marking scheme</div>${key}</div>` : ""}`;
+  }
+  const PAPER_CSS = `
+    .pp-head { text-align: center; border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 12px; }
+    .pp-school { font-size: 20px; font-weight: 800; letter-spacing: .02em; }
+    .pp-title { font-size: 17px; font-weight: 700; margin-top: 4px; }
+    .pp-meta { display: flex; justify-content: space-between; margin-top: 10px; font-weight: 600; font-size: 14px; }
+    .pp-name { margin-top: 10px; font-size: 13.5px; text-align: left; }
+    .pp-ins { font-size: 13.5px; color: #333; margin: 6px 0 10px; }
+    .pp-sec h3, .pp-key h3 { font-size: 16px; margin: 18px 0 4px; padding-bottom: 4px; border-bottom: 1px solid #bbb; }
+    .pp-q { display: grid; grid-template-columns: 30px 1fr 40px; gap: 6px; padding: 7px 0; break-inside: avoid; font-size: 14.5px; line-height: 1.55; }
+    .pp-n { font-weight: 700; }
+    .pp-m { text-align: right; font-weight: 700; }
+    .pp-o { list-style: lower-alpha; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 24px; margin: 6px 0 0; padding-left: 22px; }
+    .pp-key { break-before: page; margin-top: 28px; padding-top: 14px; border-top: 2px dashed #999; }`;
+  function printPaper(sk, paper, mins, school, withKey) {
+    const fr = document.createElement("iframe");
+    fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    document.body.appendChild(fr);
+    const doc = fr.contentDocument;
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(SUBJECTS[sk].name)} question paper</title><style>@page { margin: 16mm; } body { font-family: "Inter", Arial, sans-serif; color: #111; margin: 0; } ${PAPER_CSS}</style></head><body>${paperBody(sk, paper, mins, school, withKey)}</body></html>`);
+    doc.close();
+    setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(() => fr.remove(), 60000); }, 300);
+  }
+  async function runPaper(sk, chapters, marks, mins, school) {
+    const s = SUBJECTS[sk];
+    examPage.innerHTML = `<div class="oq-page"><h1>${s.name} question paper</h1>${loadingHTML(`Verity is writing a ${marks}-mark paper with an answer key…`)}</div>`;
+    let paper;
+    try { paper = (await askAI({ mode: "paper", subject: s.name, chapters, marks })).paper; }
+    catch (err) { examPage.querySelector(".oq-loading").outerHTML = errorHTML(err.message, "pp-retry"); $("pp-retry").addEventListener("click", () => runPaper(sk, chapters, marks, mins, school)); return; }
+    if (current.page !== `${s.name} exam`) return;
+    examPage.innerHTML = `<div class="oq-page">
+      <div class="oq-row" style="justify-content:space-between;margin-bottom:14px"><h1 style="margin:0">${s.name} question paper</h1>
+        <div class="oq-row"><button type="button" class="oq-btn primary" id="pp-print">Print paper</button><button type="button" class="oq-btn" id="pp-printkey">Print with answer key</button></div></div>
+      <div class="oq-paper" translate="no">${paperBody(sk, paper, mins, school, false)}</div>
+      <div class="oq-actions"><button type="button" class="oq-btn" id="pp-key">Show answer key</button><button type="button" class="oq-btn" id="pp-again">Make a different paper</button><button type="button" class="oq-btn" id="pp-back">Change settings</button></div>
+      <div class="oq-paper" id="pp-keybox" translate="no" hidden></div></div>`;
+    $("pp-print").addEventListener("click", () => printPaper(sk, paper, mins, school, false));
+    $("pp-printkey").addEventListener("click", () => printPaper(sk, paper, mins, school, true));
+    $("pp-key").addEventListener("click", () => {
+      const box = $("pp-keybox"), show = box.hidden;
+      if (show && !box.innerHTML) { const tmp = document.createElement("div"); tmp.innerHTML = paperBody(sk, paper, mins, school, true); box.innerHTML = tmp.querySelector(".pp-key").innerHTML; }
+      box.hidden = !show; $("pp-key").textContent = show ? "Hide answer key" : "Show answer key";
+      if (show) reveal(box);
+    });
+    $("pp-again").addEventListener("click", () => runPaper(sk, chapters, marks, mins, school));
+    $("pp-back").addEventListener("click", () => openExam(sk, "paper"));
+  }
+  const paperCss = document.createElement("style");
+  paperCss.textContent = `.oq-paper { background: #fff; color: #111; border-radius: 14px; padding: 34px 38px; margin: 6px 0 18px; box-shadow: 0 20px 50px rgba(0,0,0,.35); font-family: "Inter", Arial, sans-serif; }
+    .oq-paper * { color: #111; } .oq-paper .pp-key { break-before: auto; border: 0; margin: 0; padding: 0; }
+    ${PAPER_CSS.replace(/\n\s*\./g, "\n    .oq-paper .")}
+    @media (max-width: 700px) { .oq-paper { padding: 20px 16px; } .oq-paper .pp-o { grid-template-columns: 1fr; } .oq-paper .pp-meta { flex-direction: column; gap: 4px; } }`;
+  document.head.appendChild(paperCss);
   let examTimer = null;
   async function runExam(sk, chapters, count, mins) {
     const s = SUBJECTS[sk];
@@ -1758,7 +1845,7 @@
   const svgIcon = k => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
   const TOOLS = [
     ["hw", "Check my homework", "Find the step that went wrong", () => openHomework()],
-    ["exam", "Exam mode", "A timed test in your board's style", () => openExam()],
+    ["exam", "Exam Maker", "Practice tests and printable question papers", () => openExam()],
     ["cards", "Flashcards", "Revise with smart cards", () => openCards()],
     ["mis", "Mistake notebook", "Practise what you got wrong", () => openMistakes()],
     ["prog", "My progress", "Your strong and weak topics", () => openProgress()],
