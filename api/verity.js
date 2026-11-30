@@ -420,8 +420,9 @@ async function checkHomework(body, apiKey, res) {
     "Do not just hand over the answer in the main feedback: give a hint that helps them fix it themselves. Put the complete correct solution only in the 'solution' field. " +
     "If the photo or text is not school work, say so politely in 'summary' and set verdict to 'unclear'. " +
     `Write all text in ${lang}. Reply with ONLY a JSON object: ` +
-    '{"verdict": "correct" | "partly" | "incorrect" | "unclear", "summary": string (1-2 friendly sentences), "steps": [{"text": string (the student\'s step, short), "ok": boolean, "comment": string}], "hint": string, "solution": string (full worked solution, steps on separate lines)}.';
-  const userText = `Question: ${question || "(see photo)"}\nStudent's answer and working:\n${working || "(see photo)"}`;
+    '{"verdict": "correct" | "partly" | "incorrect" | "unclear", "summary": string (1-2 friendly sentences), "steps": [{"text": string (the student\'s step, short), "ok": boolean, "comment": string}], "hint": string, "solution": string (full worked solution, steps on separate lines)}. ' +
+    (lang !== "English" ? `IMPORTANT: the summary, every comment, the hint and the solution must be written in ${lang}, even though the question is in English (copy the student's steps as they are, and keep numbers and symbols).` : "");
+  const userText = `Question: ${question || "(see photo)"}\nStudent's answer and working:\n${working || "(see photo)"}` + (lang !== "English" ? `\n\n(Reply in ${lang}.)` : "");
   const userContent = image ? [{ type: "text", text: userText }, { type: "image_url", image_url: { url: image } }] : userText;
   try {
     const out = await askGroq(apiKey, [{ role: "system", content: system }, { role: "user", content: userContent }], 3000,
